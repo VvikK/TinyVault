@@ -1,0 +1,4 @@
+cryptography
+customtkinter
+tkinterdnd2
+pytest
