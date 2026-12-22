@@ -142,6 +142,10 @@ def create_html_vault(file_path: str, password: str) -> Path:
             const MIME_TYPE = __JS_MIME__;
 
             async function unlockFile() {
+                if (!window.crypto || !crypto.subtle) {
+                    status.textContent = "Your browser does not support Web Crypto. Open this file in a modern browser.";
+                    return;
+                }
                 const password = document.getElementById("password").value;
                 const status = document.getElementById("status");
                 const output = document.getElementById("output");
