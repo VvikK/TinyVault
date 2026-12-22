@@ -14,3 +14,6 @@ An offline Windows desktop application that encrypts files into standalone, self
 ```bash
 pip install -r requirements.txt
 python app.py
+```
+> [!TIP]
+> **Sharing Vaults:** Recipients need to download the `.html` file and open it locally (email previews block JavaScript). If a work or school email blocks the attachment, share it via Google Drive, OneDrive, or a chat app instead.
