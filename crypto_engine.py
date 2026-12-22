@@ -68,6 +68,9 @@ def decrypt_file(file_path: str, password: str) -> Path:
     with open(file_path, "rb") as f:
         encrypted_data = f.read()
 
+
+    if len(encrypted_data) < 44:
+        raise ValueError("Invalid or corrupted .lock file.")
     salt = encrypted_data[:16]
     nonce = encrypted_data[16:28]
     ciphertext = encrypted_data[28:]

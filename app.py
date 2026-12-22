@@ -4,6 +4,7 @@ from pathlib import Path
 from vault_exporter import create_vault
 from tkinter import filedialog
 from tkinterdnd2 import DND_FILES, TkinterDnD
+import threading
 
 ctk.set_appearance_mode("dark")
 
@@ -35,12 +36,29 @@ title_label.pack(pady=(24, 12))
 
 selected_file = None
 
-MAX_FILE_SIZE_MB = 50
+MAX_FILE_SIZE_MB = 100
 
 def set_file(path_str: str):
     global selected_file
     path = Path(path_str)
-    size_mb = path.stat().st_size / (1024 * 1024)
+
+    if not path.exists() or not path.is_file():
+        selected_file = None
+        file_label.configure(
+            text="Please select a valid file (folders are not supported).",
+            text_color="#dc2626",
+        )
+        return
+
+    try:
+        size_mb = path.stat().st_size / (1024 * 1024)
+    except OSError:
+        selected_file = None
+        file_label.configure(
+            text="Could not read file. Check permissions or path.",
+            text_color="#dc2626",
+        )
+        return
 
     if size_mb > MAX_FILE_SIZE_MB:
         selected_file = None
@@ -55,6 +73,7 @@ def set_file(path_str: str):
         text=f"Selected: {selected_file.name} ({size_mb:.1f} MB)",
         text_color="gray",
     )
+
 def choose_file():
     path = filedialog.askopenfilename(title="Select a file to protect")
     if path:

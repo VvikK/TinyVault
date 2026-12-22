@@ -1,8 +1,31 @@
 import base64
+import html
+import json
+import mimetypes
+import re
 from pathlib import Path
 from crypto_engine import encrypt_file
-import mimetypes
 
+
+def js_safe_string(value: str) -> str:
+    """Serialize a Python string into a safe JS string literal."""
+    return (
+        json.dumps(value)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
+
+def render_template(template: str, filename: str, mime_type: str, b64_data: str) -> str:
+    replacements = {
+        "__HTML_FILENAME__": html.escape(filename, quote=True),
+        "__JS_FILENAME__": js_safe_string(filename),
+        "__JS_MIME__": js_safe_string(mime_type),
+        "__B64_DATA__": b64_data,
+    }
+    pattern = re.compile("|".join(re.escape(k) for k in replacements))
+    return pattern.sub(lambda m: replacements[m.group(0)], template)
 
 
 def create_html_vault(file_path: str, password: str) -> Path:
@@ -18,101 +41,105 @@ def create_html_vault(file_path: str, password: str) -> Path:
     """
     path = Path(file_path)
     mime_type, _ = mimetypes.guess_type(path)
-    if mime_type is None:
-        raise ValueError(f"Could not determine MIME type for file: {file_path}")
-    locked_path = encrypt_file(str(path), password)
-    with open(locked_path, "rb") as f:
-        encrypted_data = f.read()
+    mime_type = mime_type or "application/octet-stream" #Fallback filetype if MIME type cannot be determined
 
-    b64_data = base64.b64encode(encrypted_data).decode()
+    MAX_FILE_SIZE_MB = 100
+    if not path.is_file():
+        raise FileNotFoundError(f"File not found: {file_path}")
+    size_mb = path.stat().st_size / (1024 * 1024)
+    if size_mb > MAX_FILE_SIZE_MB:
+        raise ValueError(f"File too large ({size_mb:.1f} MB). Max is {MAX_FILE_SIZE_MB} MB.")
+
+    locked_path = Path(encrypt_file(str(path), password))
+    html_path = path.with_name(path.stem + "_locked.html")
 
     html_content = """
     <!DOCTYPE html>
     <html lang="en">
-    <style>
-        body {
-            margin: 0;
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            background-color: #e5e7eb;
-            font-family: system-ui, -apple-system, sans-serif;
-        }
-
-        .vault-card {
-            background: #ffffff;
-            padding: 32px;
-            border-radius: 12px;
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-            text-align: center;
-            width: 90%;
-            max-width: 480px;
-        }
-
-        input[type="password"] {
-            padding: 10px 12px;
-            width: 70%;
-            border: 1px solid #d1d5db;
-            border-radius: 6px;
-            font-size: 14px;
-        }
-
-        button {
-            padding: 10px 16px;
-            background-color: #2563eb;
-            color: white;
-            border: none;
-            border-radius: 6px;
-            font-size: 14px;
-            cursor: pointer;
-        }
-
-        button:hover {
-            background-color: #1d4ed8;
-        }
-
-        #output pre {
-            text-align: left;
-            background: #f3f4f6;
-            padding: 12px;
-            border-radius: 6px;
-            overflow-x: auto;
-        }
-
-        #output a {
-            display: inline-block;
-            margin-top: 12px;
-            padding: 10px 20px;
-            background-color: #16a34a;
-            color: white;
-            text-decoration: none;
-            border-radius: 6px;
-            font-size: 14px;
-            font-weight: 500;
-        }
-
-        #output a:hover {
-            background-color: #15803d;
-        }
-    </style>
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>__FILE_NAME__</title>
+        <title>__HTML_FILENAME__</title>
+        <style>
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                background-color: #e5e7eb;
+                font-family: system-ui, -apple-system, sans-serif;
+            }
+
+            .vault-card {
+                background: #ffffff;
+                padding: 32px;
+                border-radius: 12px;
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+                text-align: center;
+                width: 90%;
+                max-width: 480px;
+            }
+
+            input[type="password"] {
+                padding: 10px 12px;
+                width: 70%;
+                border: 1px solid #d1d5db;
+                border-radius: 6px;
+                font-size: 14px;
+            }
+
+            button {
+                padding: 10px 16px;
+                background-color: #2563eb;
+                color: white;
+                border: none;
+                border-radius: 6px;
+                font-size: 14px;
+                cursor: pointer;
+            }
+
+            button:hover {
+                background-color: #1d4ed8;
+            }
+
+            #output pre {
+                text-align: left;
+                background: #f3f4f6;
+                padding: 12px;
+                border-radius: 6px;
+                overflow-x: auto;
+            }
+
+            #output a {
+                display: inline-block;
+                margin-top: 12px;
+                padding: 10px 20px;
+                background-color: #16a34a;
+                color: white;
+                text-decoration: none;
+                border-radius: 6px;
+                font-size: 14px;
+                font-weight: 500;
+            }
+
+            #output a:hover {
+                background-color: #15803d;
+            }
+        </style>
     </head>
     <body>
         <div class="vault-card">
-            <h2>Unlock __FILE_NAME__</h2>
+            <h2>Unlock __HTML_FILENAME__</h2>
             <input type="password" id="password" placeholder="Enter password" />
             <button onclick="unlockFile()">Unlock</button>
             <p id="status"></p>
             <div id="output"></div>
         </div>
         <script>
-            const FILE_NAME = "__FILE_NAME__";
+            const FILE_NAME = __JS_FILENAME__;
             const ENCRYPTED_DATA = "__B64_DATA__";
-            const MIME_TYPE = "__MIME_TYPE__";
+            const MIME_TYPE = __JS_MIME__;
 
             async function unlockFile() {
                 const password = document.getElementById("password").value;
@@ -128,13 +155,14 @@ def create_html_vault(file_path: str, password: str) -> Path:
 
                 try {
                     // 1. Decode Base64 back into raw bytes
-                    const binary = atob(ENCRYPTED_DATA);
-                    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+                    const res = await fetch("data:application/octet-stream;base64," + ENCRYPTED_DATA);
+                    const bytes = new Uint8Array(await res.arrayBuffer());
 
                     // 2. Slice salt (16), nonce (12), and ciphertext (rest)
-                    const salt = bytes.slice(0, 16);
-                    const nonce = bytes.slice(16, 28);
-                    const ciphertext = bytes.slice(28);
+                    //Using subarray instead of slice for better memory managament (zero-copy)
+                    const salt = bytes.subarray(0, 16);
+                    const nonce = bytes.subarray(16, 28);
+                    const ciphertext = bytes.subarray(28); 
 
                     // 3. Import the password for PBKDF2
                     const keyMaterial = await crypto.subtle.importKey(
@@ -197,20 +225,31 @@ def create_html_vault(file_path: str, password: str) -> Path:
     </body>
     </html>
     """
-    html_content = html_content.replace("__FILE_NAME__", path.name)
-    html_content = html_content.replace("__B64_DATA__", b64_data)
-    html_content = html_content.replace("__MIME_TYPE__", mime_type)
 
-    html_path = path.with_name(path.stem + "_locked" + ".html")
-    with open(html_path, "w", encoding="utf-8") as f:
-        f.write(html_content)
+    try:
+        rendered_shell = render_template(
+            html_content,
+            filename=path.name,
+            mime_type=mime_type,
+            b64_data="__B64_DATA__",
+        )
+        html_prefix, html_suffix = rendered_shell.split("__B64_DATA__", 1)
 
-    return html_path
+        chunk_size = 3 * 1024 * 1024  # 3 MB (multiple of 3 to avoid mid-stream padding)
+        with open(html_path, "w", encoding="utf-8") as out:
+            out.write(html_prefix)
+            with open(locked_path, "rb") as enc_file:
+                while chunk := enc_file.read(chunk_size):
+                    out.write(base64.b64encode(chunk).decode("ascii"))
+            out.write(html_suffix)
 
-def create_vault(file:str, password:str) -> Path:
+        return html_path
+    finally:
+        locked_path.unlink(missing_ok=True)
+
+
+def create_vault(file: str, password: str) -> Path:
     file = Path(file)
     vault = create_html_vault(str(file), password)
     print(f"Created HTML vault -> {vault}")
     return vault
-
-
