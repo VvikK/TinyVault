@@ -53,10 +53,13 @@ def test_create_vault_generates_html(tmp_path):
 def test_create_vault_does_not_overwrite_existing_export(tmp_path):
     original = tmp_path / "notes.txt"
     original.write_bytes(b"Hello TinyVault!")
+
     existing_vault = tmp_path / "notes_locked.html"
     existing_vault.write_text("keep this file", encoding="utf-8")
 
-    with pytest.raises(FileExistsError):
-        create_vault(str(original), tmp_path, "my-password")
+    vault_path = create_vault(str(original), tmp_path, "my-password")
 
+    assert vault_path != existing_vault
+    assert vault_path.name == "notes_locked (1).html"
+    assert vault_path.exists()
     assert existing_vault.read_text(encoding="utf-8") == "keep this file"
