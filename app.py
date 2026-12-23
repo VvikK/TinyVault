@@ -28,13 +28,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
 app = App()
 app.title("TinyVault")
-app.geometry("460x480")
+app.geometry("460x500")
 app.configure(fg_color=COLORS["bg"])
 
 title_label = ctk.CTkLabel(app, text="TinyVault", font=("Segoe UI", 22, "bold"))
 title_label.pack(pady=(24, 12))
 
 selected_file = None
+export_filepath = None
 
 MAX_FILE_SIZE_MB = 100
 
@@ -74,10 +75,24 @@ def set_file(path_str: str):
         text_color="gray",
     )
 
+def set_export_filepath(path_str: str):
+    global export_filepath
+    export_filepath = Path(path_str)
+
 def choose_file():
     path = filedialog.askopenfilename(title="Select a file to protect")
     if path:
         set_file(path)
+
+def choose_export_filepath():
+    path = filedialog.askdirectory(title="Select export filepath")
+    if path:
+        set_export_filepath(path)
+        export_path_label.configure(
+            text=f"Export Filepath: {export_filepath}",
+            text_color="#16a34a",
+        )
+
 
 def on_drop(event):
     # splitlist() cleanly removes { } braces Windows adds around paths with spaces
@@ -165,9 +180,12 @@ def handle_create_vault():
     if not password:
         status_label.configure(text="Please enter a password.", text_color="#dc2626")
         return
+    if export_filepath is None:
+        status_label.configure(text="Please select an export folder first.", text_color="#dc2626")
+        return
 
     try:
-        created_vault_path = create_vault(str(selected_file), password)
+        created_vault_path = create_vault(str(selected_file), export_filepath, password)
         status_label.configure(
             text=f"Vault created: {created_vault_path.name}",
             text_color="#16a34a",
@@ -180,6 +198,26 @@ def open_vault():
     if created_vault_path:
         os.startfile(created_vault_path)
 
+select_filepath_button = ctk.CTkButton(
+    app,
+    text="Select Export Filepath",
+    height=40,
+    fg_color=COLORS["surface"],
+    hover_color=COLORS["border"],
+    border_width=1,
+    border_color=COLORS["border"],
+    text_color=COLORS["text"],
+    command=choose_export_filepath,
+)
+select_filepath_button.pack(pady=(0, 0), padx=32, fill="x")
+
+export_path_label = ctk.CTkLabel(
+    app,
+    text="No export folder selected",
+    text_color="gray",
+)
+export_path_label.pack(pady=(0, 8), padx=32)
+
 create_button = ctk.CTkButton(
     app,
     text="Create HTML Vault",
@@ -190,10 +228,10 @@ create_button = ctk.CTkButton(
     font=("Segoe UI", 13, "bold"),
     command=handle_create_vault,
 )
-create_button.pack(pady=(8, 10), padx=32, fill="x")
+create_button.pack(pady=(25, 14), padx=32, fill="x")
 
 status_label = ctk.CTkLabel(app, text="", font=("Segoe UI", 13))
-status_label.pack(pady=(4, 4))
+status_label.pack(pady=(0, 4))
 
 # Hidden until a vault is created
 open_button = ctk.CTkButton(

@@ -1,3 +1,5 @@
+import pytest
+
 from crypto_engine import encrypt_file, decrypt_file
 from vault_exporter import create_vault
 
@@ -39,10 +41,22 @@ def test_create_vault_generates_html(tmp_path):
     original = tmp_path / "notes.txt"
     original.write_bytes(b"Hello TinyVault!")
 
-    vault_path = create_vault(str(original), "my-password")
+    vault_path = create_vault(str(original), tmp_path, "my-password")
 
     assert vault_path.exists()
     assert vault_path.suffix == ".html"
     content = vault_path.read_text(encoding="utf-8")
     assert "crypto.subtle" in content
     assert "notes.txt" in content
+
+
+def test_create_vault_does_not_overwrite_existing_export(tmp_path):
+    original = tmp_path / "notes.txt"
+    original.write_bytes(b"Hello TinyVault!")
+    existing_vault = tmp_path / "notes_locked.html"
+    existing_vault.write_text("keep this file", encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        create_vault(str(original), tmp_path, "my-password")
+
+    assert existing_vault.read_text(encoding="utf-8") == "keep this file"

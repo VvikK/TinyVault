@@ -28,13 +28,14 @@ def render_template(template: str, filename: str, mime_type: str, b64_data: str)
     return pattern.sub(lambda m: replacements[m.group(0)], template)
 
 
-def create_html_vault(file_path: str, password: str) -> Path:
+def create_html_vault(file_path: str, password: str, export_filepath: str) -> Path:
     """
     Creates an HTML vault for the specified file by encrypting it and embedding it in an HTML file.
 
     Args:
         file_path (str): The path to the file to include in the HTML vault.
         password (str): The password to use for encryption.
+        export_filepath (str): The directory where the HTML vault will be written.
 
     Returns:
         Path: The path to the generated HTML vault.
@@ -51,7 +52,7 @@ def create_html_vault(file_path: str, password: str) -> Path:
         raise ValueError(f"File too large ({size_mb:.1f} MB). Max is {MAX_FILE_SIZE_MB} MB.")
 
     locked_path = Path(encrypt_file(str(path), password))
-    html_path = path.with_name(path.stem + "_locked.html")
+    html_path = Path(export_filepath) / (path.stem + "_locked.html")
 
     html_content = """
     <!DOCTYPE html>
@@ -241,20 +242,27 @@ def create_html_vault(file_path: str, password: str) -> Path:
         html_prefix, html_suffix = rendered_shell.split("__B64_DATA__", 1)
 
         chunk_size = 3 * 1024 * 1024  # 3 MB (multiple of 3 to avoid mid-stream padding)
-        with open(html_path, "w", encoding="utf-8") as out:
-            out.write(html_prefix)
-            with open(locked_path, "rb") as enc_file:
-                while chunk := enc_file.read(chunk_size):
-                    out.write(base64.b64encode(chunk).decode("ascii"))
-            out.write(html_suffix)
+        output_created = False
+        try:
+            with open(html_path, "x", encoding="utf-8") as out:
+                output_created = True
+                out.write(html_prefix)
+                with open(locked_path, "rb") as enc_file:
+                    while chunk := enc_file.read(chunk_size):
+                        out.write(base64.b64encode(chunk).decode("ascii"))
+                out.write(html_suffix)
+        except Exception:
+            if output_created:
+                html_path.unlink(missing_ok=True)
+            raise
 
         return html_path
     finally:
         locked_path.unlink(missing_ok=True)
 
 
-def create_vault(file: str, password: str) -> Path:
+def create_vault(file: str, export_filepath: Path, password: str) -> Path:
     file = Path(file)
-    vault = create_html_vault(str(file), password)
+    vault = create_html_vault(str(file), password, str(export_filepath))
     print(f"Created HTML vault -> {vault}")
     return vault
