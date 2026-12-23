@@ -41,18 +41,22 @@ def create_html_vault(file_path: str, password: str, export_filepath: str) -> Pa
         Path: The path to the generated HTML vault.
     """
     path = Path(file_path)
+    output_dir = Path(export_filepath)
     mime_type, _ = mimetypes.guess_type(path)
     mime_type = mime_type or "application/octet-stream" #Fallback filetype if MIME type cannot be determined
 
     MAX_FILE_SIZE_MB = 100
     if not path.is_file():
         raise FileNotFoundError(f"File not found: {file_path}")
+    if not output_dir.is_dir():
+        raise NotADirectoryError(f"Export folder does not exist: {export_filepath}")
     size_mb = path.stat().st_size / (1024 * 1024)
     if size_mb > MAX_FILE_SIZE_MB:
         raise ValueError(f"File too large ({size_mb:.1f} MB). Max is {MAX_FILE_SIZE_MB} MB.")
 
     locked_path = Path(encrypt_file(str(path), password))
-    html_path = Path(export_filepath) / (path.stem + "_locked.html")
+    base_stem = f"{path.stem}_locked"
+    suffix = ".html"
 
     html_content = """
     <!DOCTYPE html>
@@ -233,30 +237,56 @@ def create_html_vault(file_path: str, password: str, export_filepath: str) -> Pa
     """
 
     try:
-        rendered_shell = render_template(
-            html_content,
+        template_prefix, template_suffix = html_content.split("__B64_DATA__", 1)
+        html_prefix = render_template(
+            template_prefix,
             filename=path.name,
             mime_type=mime_type,
-            b64_data="__B64_DATA__",
+            b64_data="",
         )
-        html_prefix, html_suffix = rendered_shell.split("__B64_DATA__", 1)
+        html_suffix = render_template(
+            template_suffix,
+            filename=path.name,
+            mime_type=mime_type,
+            b64_data="",
+        )
 
         chunk_size = 3 * 1024 * 1024  # 3 MB (multiple of 3 to avoid mid-stream padding)
-        output_created = False
-        try:
-            with open(html_path, "x", encoding="utf-8") as out:
-                output_created = True
-                out.write(html_prefix)
-                with open(locked_path, "rb") as enc_file:
-                    while chunk := enc_file.read(chunk_size):
-                        out.write(base64.b64encode(chunk).decode("ascii"))
-                out.write(html_suffix)
-        except Exception:
-            if output_created:
-                html_path.unlink(missing_ok=True)
-            raise
+        saved_path = None
+        for attempt in range(1000):
+            filename = (
+                f"{base_stem}{suffix}"
+                if attempt == 0
+                else f"{base_stem} ({attempt}){suffix}"
+            )
+            candidate = output_dir / filename
+            if candidate.is_symlink():
+                continue
 
-        return html_path
+            output_created = False
+            try:
+                with open(candidate, "x", encoding="utf-8") as out:
+                    output_created = True
+                    out.write(html_prefix)
+                    with open(locked_path, "rb") as enc_file:
+                        while chunk := enc_file.read(chunk_size):
+                            out.write(base64.b64encode(chunk).decode("ascii"))
+                    out.write(html_suffix)
+                saved_path = candidate
+                break
+            except FileExistsError:
+                continue
+            except BaseException:
+                if output_created:
+                    candidate.unlink(missing_ok=True)
+                raise
+
+        if saved_path is None:
+            raise RuntimeError(
+                f"Could not find an available filename for '{base_stem}{suffix}' in '{output_dir}'."
+            )
+
+        return saved_path
     finally:
         locked_path.unlink(missing_ok=True)
 
