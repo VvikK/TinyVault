@@ -2,6 +2,9 @@
 
 An offline Windows desktop application that encrypts files into standalone, self-decrypting `.html` vaults. Recipients don't need to install any software and can simply open the `.html` file in any modern web browser and enter the password.
 
+Get it from the Microsoft Store:
+https://apps.microsoft.com/detail/9PCXK5QDL157?hl=en-us&gl=CA&ocid=pdpshare
+
 <img width="457" height="477" alt="image" src="https://github.com/user-attachments/assets/36121f10-68a4-4b24-9c6e-fef4852db15b" />
 
 
